@@ -259,6 +259,10 @@ namespace silksong_Aiming {
 
         private GameObject JoystickDirObj;
         private SpriteRenderer JoystickDirRenderer;
+        void LateUpdate() {
+            if (!GameManager.SilentInstance || !Main.hero) return;
+            SilkCharge_Patcher.LateUpdateOverride();
+        }
         void Update() {
             if (!GameManager.SilentInstance || !Main.hero) return;
             try {

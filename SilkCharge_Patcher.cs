@@ -1,5 +1,6 @@
 ﻿using HarmonyLib;
 using UnityEngine;
+using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using System.Collections;
 
@@ -19,6 +20,44 @@ namespace silksong_Aiming {
         //    }
         //}
         static Vector2 Dir;
+
+        // The DLC drives the sustained silk charge velocity from the "Silk Charge" state, which
+        // re-writes the rigidbody velocity every frame, so a single override inside SetVelocity2d
+        // is not enough: it only sticks while "Silk Charge Start" runs. Re-aim after every Update
+        // (LateUpdate wins over PlayMakerFSM.Update) so the physics step uses the aimed direction.
+        private static PlayMakerFSM silkSpecialsFsm;
+        private static bool IsChargeDashState(string stateName) {
+            return stateName == "Silk Charge Start" || stateName == "Silk Charge";
+        }
+        internal static void LateUpdateOverride() {
+            if (!AimingManager.UseSilkChargeAiming()) return;
+            var hero = Main.hero;
+            if (hero == null) return;
+            if (silkSpecialsFsm == null) {
+                var comps = hero.GetComponentsInChildren<PlayMakerFSM>(true);
+                for (int i = 0; i < comps.Length; i++) {
+                    var fsm = comps[i].Fsm;
+                    if (fsm != null && fsm.Name == "Silk Specials") {
+                        silkSpecialsFsm = comps[i];
+                        break;
+                    }
+                }
+                if (silkSpecialsFsm == null) return;
+            }
+            string stateName = silkSpecialsFsm.ActiveStateName;
+            if (!IsChargeDashState(stateName)) return;
+
+            AimingManager.RefreshMousePosition();
+            var dir = AimingManager.GetDirectionToMouse(hero.transform.position);
+            if (dir.sqrMagnitude < 0.0001f) return;
+            var rb = hero.GetComponent<Rigidbody2D>();
+            if (rb == null) return;
+            var v = rb.linearVelocity;
+            if (v.sqrMagnitude < 0.01f) return; // still winding up or already stopped
+
+            Dir = dir;
+            rb.linearVelocity = dir * v.magnitude;
+        }
         [HarmonyPostfix]
         [HarmonyPatch(typeof(GetHeroCState), "OnEnter")]
         public static void FlipHero(HeroControllerMethods __instance) {

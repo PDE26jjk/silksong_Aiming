@@ -1,5 +1,6 @@
 ﻿using HarmonyLib;
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
 using GlobalSettings;
@@ -9,6 +10,15 @@ using System.Linq;
 namespace silksong_Aiming {
     [HarmonyPatch(typeof(HeroController), "ThrowTool", new Type[] { typeof(bool) })]
     class HeroController_ThrowTool_Patcher {
+        private static readonly HashSet<string> loggedTools = new();
+        private static void LogToolDiagnostics(ToolItem tool) {
+            if (tool == null) return;
+            if (!loggedTools.Add(tool.name)) return;
+            ToolItem.UsageOptions usage = tool.Usage;
+            string prefab = usage.ThrowPrefab ? usage.ThrowPrefab.name : "<none>";
+            string fsmEvent = string.IsNullOrEmpty(usage.FsmEventName) ? "<none>" : usage.FsmEventName;
+            Debug.Log($"[Aiming/ToolDiag] tool={tool.name} | type={tool.Type} | prefab={prefab} | fsmEvent={fsmEvent}");
+        }
         static bool Prefix(HeroController __instance, bool isAutoThrow) {
             if (!AimingManager.IsAiming) return true;
             try {
@@ -34,6 +44,10 @@ namespace silksong_Aiming {
                 }
                 if (willThrowTool == null) return true;
 
+                // TEMP diagnostics: prints a tool's identifiers the first time it is thrown,
+                // so newly added tools can be identified before whitelisting them below.
+                LogToolDiagnostics(willThrowTool);
+
                 if (willThrowTool.Type == ToolItemType.Skill) {
                     return true;
                 }
@@ -53,7 +67,8 @@ namespace silksong_Aiming {
                 }
                 if (usage.ThrowPrefab) {
                     //Debug.Log(usage.ThrowPrefab.name);
-                    string[] toPatcher = { "Tool Pin", "Tool Barb", "Curve Claw", "Curve Claw Upgraded", "Hero Shakra Ring", "Tool Bomb", "Hero Conch Projectile", "Tool Lightning Bola" };
+                    // "Tool Dust Bomb New" is Saltpillo (Dustpilo in the data), added in the Sea of Sorrow DLC.
+                    string[] toPatcher = { "Tool Pin", "Tool Barb", "Curve Claw", "Curve Claw Upgraded", "Hero Shakra Ring", "Tool Bomb", "Tool Dust Bomb New", "Hero Conch Projectile", "Tool Lightning Bola" };
                     if (!toPatcher.Contains(usage.ThrowPrefab.name)) {
                         return true;
                     }
