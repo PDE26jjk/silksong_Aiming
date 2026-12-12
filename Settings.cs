@@ -36,6 +36,8 @@ namespace silksong_Aiming {
         };
 
         public enum ControllerChangeBindModeEnum {
+            [System.ComponentModel.Description("L3")]
+            L3,
             [System.ComponentModel.Description("L3 + DPad")]
             L3DPad,
             [System.ComponentModel.Description("L3 + Left Joystick")]
@@ -58,6 +60,13 @@ namespace silksong_Aiming {
         [Description("ZH", "替换攻击键", "替换默认的攻击键绑定")]
         [DefaultValue(true)]
         public static ConfigEntry<bool> ReplaceAttackKey { get; private set; }
+
+
+        [Section("Global")]
+        [Description("EN", "Override Slash Dirction", "Override Needle slashing direction when aiming")]
+        [Description("ZH", "覆盖劈砍方向", "开启瞄准时覆盖织针劈砍方向")]
+        [DefaultValue(true)]
+        public static ConfigEntry<bool> OverrideSlashDirction { get; private set; }
 
         [Section("Global")]
         [Description("EN", "Up Slash Angle", "Angle for upward slashing attacks")]

@@ -28,7 +28,7 @@ namespace silksong_Aiming {
 
             AccessTools.Field(typeof(ToolBoomerang), "targetPosition").SetValue(__instance, targetPosition);
         }
-        private static void fisDirection(ToolBoomerang __instance) {
+        private static void fixDirection(ToolBoomerang __instance) {
             Vector2 position = __instance.gameObject.transform.position;
             var dir2mouse = AimingManager.GetDirectionToMouse(position);
             var heroController = Main.gm.hero_ctrl;
@@ -44,13 +44,13 @@ namespace silksong_Aiming {
         [HarmonyPatch(typeof(ToolBoomerang), "Start")]
         public static void ToolBoomerang_Start_post(ToolBoomerang __instance) {
             if (!AimingManager.IsAiming) return;
-            fisDirection(__instance);
+            fixDirection(__instance);
         }
         [HarmonyPostfix]
         [HarmonyPatch(typeof(ToolBoomerang), "OnEnable")]
         public static void ToolBoomerang_OnEnable_post(ToolBoomerang __instance) {
             if (!AimingManager.IsAiming) return;
-            fisDirection(__instance);
+            fixDirection(__instance);
         }
 
     }

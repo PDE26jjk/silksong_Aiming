@@ -30,10 +30,22 @@ namespace silksong_Aiming {
         public static void resetLocalRotate() {
             if (needResetLocalRotate) {
                 //Debug.Log("resetLocalRotate///////////////////");
-                var hero = Main.gm.hero_ctrl;
-                foreach (var obj in objectsNeedToReset) {
-                    obj.transform.localRotation = Quaternion.identity;
+                var gm = Main.gm;
+                var hero = gm != null ? gm.hero_ctrl : null;
+                if (hero == null) {
+                    objectsNeedToReset.Clear();
+                    needResetLocalRotate = false;
+                    return;
                 }
+                List<GameObject> toRemove = new();
+                foreach (var obj in objectsNeedToReset) {
+                    if (obj) {
+                        obj.transform.localRotation = Quaternion.identity;
+                    }
+                    else
+                        toRemove.Add(obj);
+                }
+                toRemove.ForEach(obj => { objectsNeedToReset.Remove(obj); });
                 needResetLocalRotate = false;
                 //hero.StartCoroutine(OffsetToZeroCoroutine());
                 hero.transform.SetLocalRotation2D(0f);
@@ -54,7 +66,6 @@ namespace silksong_Aiming {
                 float t = easingCurve.Evaluate(time / duration);
                 float newOffset = Mathf.Lerp(startOffset, offstTo, t);
                 collider2D.offset = Vector2.up * newOffset;
-                //Debug.Log(newOffset);
                 yield return null;
             }
             collider2D.offset = Vector2.up * -.49f;
@@ -72,12 +83,11 @@ namespace silksong_Aiming {
             if (!AimingManager.UseHarpoonDashAiming()) return;
             if (!__instance.State.Name.ToString().Contains("Dash")) return;
             var obj = __instance.Fsm.GetOwnerDefaultTarget(__instance.gameObject); ;
-            //Debug.Log("DoActivateGameObject Dash-------------");
-            //Debug.Log(obj.name);
+            if (!obj) return;
             string[] tohandle = { "Hornet_harpoon_dash", "Harpoon Dash Damager" };
             if (tohandle.Contains(obj.name)) {
                 //obj.SetActiveChildren(false);
-                WebshotWeaver_Patcher.PrintChildren(obj);
+                //WebshotWeaver_Patcher.PrintChildren(obj);
             }
         }
         static float threadLength = 10.5f;
@@ -303,6 +313,7 @@ namespace silksong_Aiming {
             if (!needPatch) return;
 
             var obj = __instance.Fsm.GetOwnerDefaultTarget(__instance.gameObject); ;
+            if (!obj) return;
             string[] tohandle = { "Harpoon Needle" };
             if (tohandle.Contains(obj.name)) {
                 //Debug.Log("SetNeedlePosition : Harpoon Needle");
@@ -317,49 +328,80 @@ namespace silksong_Aiming {
 
         static GameObject heroBox;
 
+        // This postfix is attached to a PlayMaker action that is used all over the game
+        // (enemies, bosses, props...), so it must never throw: vanilla DoPlayAnimation
+        // silently returns when the action has no valid target object, and any exception
+        // escaping a postfix aborts FsmState.OnEnter, which soft-locks the FSM
+        // (e.g. boss/encounter spawn animations never finish spawning the enemy).
         [HarmonyPostfix]
         [HarmonyPatch(typeof(Tk2dPlayAnimation), "DoPlayAnimation")]
         public static void t1(Tk2dPlayAnimation __instance) {
             if (!AimingManager.UseHarpoonDashAiming()) return;
-            string stateName = __instance.State.Name.ToString();
-            //if (!__instance.State.Name.ToString().Contains("Throw")) return;
+            try {
+                if (__instance == null) return;
+                var state = __instance.State;
+                var clipNameVar = __instance.clipName;
+                if (state == null || state.Name == null || clipNameVar == null) return;
 
-            GameObject obj = __instance.Fsm.GetOwnerDefaultTarget(__instance.gameObject);
-            var spriteAnimator = obj.GetComponent<tk2dSpriteAnimator>();
-            //Debug.Log("Tk2dPlayAnimation-------------: " + stateName);
-            //Debug.Log(__instance.clipName);
-            var _sprite = obj.GetComponent<tk2dSpriteAnimator>();
-            var heroAnim = obj.GetComponent<IHeroAnimationController>();
-            string clipName = __instance.clipName.Value;
-            if (stateName.Contains("Dash") && clipName == "Harpoon Dash") {
-                int angle2y = Math.Abs(((Math.Abs((int)AngleDash) % 180)) - 90);
-                //Debug.Log("angle to y : " + angle2y);
-                // overwrite the clip for a better visual effect.
-                if (angle2y < 45 && stateName != "Ring Dash") {
-                    string overwriteClipName = "Super Jump Loop";
-                    tk2dSpriteAnimationClip clip = ((heroAnim != null) ? heroAnim.GetClip(overwriteClipName) : _sprite.GetClipByName(overwriteClipName));
-                    _sprite.Play(clip);
-                    AngleDash = Mathf.Atan2(DirDash.y, DirDash.x) * Mathf.Rad2Deg;
-                    float angle = AngleDash - 90;
-                    //OriginAngle = obj.transform.GetLocalRotation2D();
-                    obj.transform.SetLocalRotation2D(angle); // reset at catch_end
-                    Main.hero.StartCoroutine(resetLocalRotateDelay());
+                string stateName = state.Name.ToString();
 
-                    needResetLocalRotate = true;
-                    if (!heroBox) {
-                        foreach (Transform child in obj.transform) {
-                            if (child.gameObject.name == "HeroBox") { heroBox = child.gameObject; break; }
+                GameObject obj = __instance.Fsm != null ? __instance.Fsm.GetOwnerDefaultTarget(__instance.gameObject) : null;
+                if (!obj) {
+                    LogNullAnimationTarget(__instance, stateName);
+                    return;
+                }
+
+                //Debug.Log("Tk2dPlayAnimation-------------: " + stateName);
+                var _sprite = obj.GetComponent<tk2dSpriteAnimator>();
+                if (!_sprite) return;
+                var heroAnim = obj.GetComponent<IHeroAnimationController>();
+                string clipName = clipNameVar.Value;
+                if (stateName.Contains("Dash") && clipName == "Harpoon Dash") {
+                    int angle2y = Math.Abs(((Math.Abs((int)AngleDash) % 180)) - 90);
+                    //Debug.Log("angle to y : " + angle2y);
+                    // overwrite the clip for a better visual effect.
+                    if (angle2y < 45 && stateName != "Ring Dash") {
+                        string overwriteClipName = "Super Jump Loop";
+                        tk2dSpriteAnimationClip clip = ((heroAnim != null) ? heroAnim.GetClip(overwriteClipName) : _sprite.GetClipByName(overwriteClipName));
+                        if (clip == null) return;
+                        _sprite.Play(clip);
+                        AngleDash = Mathf.Atan2(DirDash.y, DirDash.x) * Mathf.Rad2Deg;
+                        float angle = AngleDash - 90;
+                        //OriginAngle = obj.transform.GetLocalRotation2D();
+                        obj.transform.SetLocalRotation2D(angle); // reset at catch_end
+                        if (Main.hero != null) Main.hero.StartCoroutine(resetLocalRotateDelay());
+
+                        needResetLocalRotate = true;
+                        if (!heroBox) {
+                            foreach (Transform child in obj.transform) {
+                                if (child.gameObject.name == "HeroBox") { heroBox = child.gameObject; break; }
+                            }
                         }
+                        if (!heroBox) return;
+                        heroBox.transform.SetRotation2D(0);
+                        //Debug.Log("HeroBox -----------" + heroBox.transform.localRotation);
+                        objectsNeedToReset.Add(heroBox);
                     }
-                    heroBox.transform.SetRotation2D(0);
-                    //Debug.Log("HeroBox -----------" + heroBox.transform.localRotation);
-                    objectsNeedToReset.Add(heroBox);
+                }
+                if (stateName == "Idle" || stateName == "Grab Anim") {
+                    resetLocalRotate();
                 }
             }
-            if (stateName == "Idle" || stateName == "Grab Anim") {
-                resetLocalRotate();
+            catch (Exception ex) {
+                Debug.LogError("[Aiming] HarpoonDash_Patcher.t1 failed: " + ex);
             }
+        }
 
+        // Reported once per FSM/state so a broken object reference stays visible in the log
+        // without spamming every frame.
+        private static readonly HashSet<string> loggedNullTargets = new();
+        private static void LogNullAnimationTarget(Tk2dPlayAnimation instance, string stateName) {
+            var fsm = instance.Fsm;
+            string fsmName = (fsm != null && fsm.GameObject != null) ? fsm.GameObject.name : "<null>";
+            string fsmTag = (fsm != null && !string.IsNullOrEmpty(fsm.Name)) ? fsm.Name : "<null>";
+            if (loggedNullTargets.Add(fsmName + "/" + fsmTag + "/" + stateName)) {
+                Debug.LogWarning($"[Aiming] Tk2dPlayAnimation target is null (skipped): fsm={fsmName}, tag={fsmTag}, state={stateName}");
+            }
         }
         static IEnumerator resetLocalRotateDelay() {
             yield return new WaitForSeconds(0.7f);

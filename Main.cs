@@ -12,7 +12,7 @@ using System.Collections;
 using InControl;
 
 namespace silksong_Aiming {
-    [BepInPlugin("com.PDE26jjk.Aiming", "Aiming", "1.0.0")]
+    [BepInPlugin("com.PDE26jjk.Aiming", "Aiming", "1.0.5")]
     public class Main : BaseUnityPlugin {
         private ConsoleController consoleController;
         private InputController mouseCircleRenderer;
@@ -25,39 +25,46 @@ namespace silksong_Aiming {
         public static Main instance => _instance;
         public static Main _instance;
         public static bool hasSetup = false;
-        //private bool found = false;
+
+        private Harmony _harmony;
+        //private bool found = false; 
         private void Awake() {
             _instance = this;
 #if DEBUG
             Logger.LogInfo("Console Mod Initialized! Press ~ to open console.");
+            string version = Application.unityVersion;
+            Debug.Log("Current Unity Version: " + version);
+
             //Invoke(nameof(CreateConsoleIfNeeded), 0.5f);
             CreateConsoleIfNeeded();
             Harmony.CreateAndPatchAll(typeof(AtStart));
 #endif
             WaitForGameManager();
 
-        }
+        } 
         private void WaitForGameManager() {
             if (GameManager.SilentInstance) {
                 CreateAimingControllerIfNeeded();
-                Harmony.CreateAndPatchAll(typeof(HeroController_ThrowTool_Patcher));
-                Harmony.CreateAndPatchAll(typeof(HeroInput_Patcher));
-                Harmony.CreateAndPatchAll(typeof(HitEnemy_Patcher));
-                Harmony.CreateAndPatchAll(typeof(AimingPatcher));
-                Harmony.CreateAndPatchAll(typeof(SetStateLogger));
+                _harmony = new Harmony("com.PDE26jjk.Aiming");
 
-                Harmony.CreateAndPatchAll(typeof(Tripin_Patcher));
-                Harmony.CreateAndPatchAll(typeof(Fisherpin_Patcher));
-                Harmony.CreateAndPatchAll(typeof(Boomerang_Patcher));
-                Harmony.CreateAndPatchAll(typeof(Conch_Patcher));
-                Harmony.CreateAndPatchAll(typeof(RosaryCannon_Patcher));
-                Harmony.CreateAndPatchAll(typeof(WebshotWeaver_Patcher));
-                Harmony.CreateAndPatchAll(typeof(WebshotForge_Patcher));
+                _harmony.PatchAll(typeof(HeroController_ThrowTool_Patcher));
+                _harmony.PatchAll(typeof(HeroInput_Patcher));
+                _harmony.PatchAll(typeof(HitEnemy_Patcher));
+                _harmony.PatchAll(typeof(AimingPatcher));
+                _harmony.PatchAll(typeof(SetStateLogger));
 
-                Harmony.CreateAndPatchAll(typeof(HarpoonDash_Patcher));
-                Harmony.CreateAndPatchAll(typeof(SilkSpear_Patcher));
-                Harmony.CreateAndPatchAll(typeof(SilkCharge_Patcher));
-                Harmony.CreateAndPatchAll(typeof(ToolsHUD_Patcher));
+                _harmony.PatchAll(typeof(Tripin_Patcher));
+                _harmony.PatchAll(typeof(Fisherpin_Patcher));
+                _harmony.PatchAll(typeof(Boomerang_Patcher));
+                _harmony.PatchAll(typeof(Conch_Patcher));
+                _harmony.PatchAll(typeof(RosaryCannon_Patcher));
+                _harmony.PatchAll(typeof(WebshotWeaver_Patcher));
+                _harmony.PatchAll(typeof(WebshotForge_Patcher));
+
+                _harmony.PatchAll(typeof(HarpoonDash_Patcher));
+                _harmony.PatchAll(typeof(SilkSpear_Patcher));
+                _harmony.PatchAll(typeof(SilkCharge_Patcher));
+                _harmony.PatchAll(typeof(ToolsHUD_Patcher));
 #if DEBUG
                 TryStartGame();
 #endif
@@ -71,6 +78,9 @@ namespace silksong_Aiming {
             }
         }
 
+        private void OnDisable() {
+            _harmony?.UnpatchSelf();
+        }
         private void TryStartGame() {
             gm.LoadGameFromUI(2);
         }
@@ -148,6 +158,10 @@ namespace silksong_Aiming {
         public static bool UseAttackKeyOverlay() {
             return IsAiming && ReplaceAttackKey;
         }
+        public static bool OverrideSlashDirction() {
+            return IsAiming && Settings.OverrideSlashDirction.Value;
+        }
+
 
         public static Vector3 RefreshMousePosition() {
             DefaultJoystickDir = false;

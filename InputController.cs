@@ -180,7 +180,7 @@ namespace silksong_Aiming {
             return Vector2.Distance(new Vector2(p.y + ce, p.x), Vector2.zero) - (ce + ra);
         }
         void OnGUI() {
-            if (Settings.CrosshairVibration.Value || AimingManager.UsingJoystick) return;
+            if (!AimingManager.IsAiming || Settings.CrosshairVibration.Value || AimingManager.UsingJoystick) return;
             if (!Main.hero || Main.hero.IsPaused()) return;
             Color originalColor = GUI.color;
             Vector3 mousePos = Input.mousePosition;
@@ -235,7 +235,7 @@ namespace silksong_Aiming {
 
             }
             catch (System.Exception ex) {
-                Debug.LogError($"加载光标文件失败: {ex.Message}");
+                Debug.LogError($"Failed to load cursor image: {ex.Message}");
                 return false;
             }
         }
@@ -251,7 +251,7 @@ namespace silksong_Aiming {
                     callback?.Invoke(www.texture);
                 }
                 else {
-                    Debug.LogError($"加载失败: {www.error}");
+                    Debug.LogError($"Failed to load: {www.error}");
                     callback?.Invoke(null);
                 }
             }
@@ -426,6 +426,13 @@ namespace silksong_Aiming {
             }
 
             Settings.ControllerChangeBindModeEnum mode = Settings.ControllerChangeBindMode.Value;
+            if (mode == Settings.ControllerChangeBindModeEnum.L3) {
+                if (InputManager.ActiveDevice.LeftStickButton.WasPressed) {
+                    AimingManager.AttackKeyActive++;
+                    if (AimingManager.AttackKeyActive > 4) AimingManager.AttackKeyActive = 1;
+                }
+            }
+            else
             if (mode != Settings.ControllerChangeBindModeEnum.L3LeftJoystick) {
                 if ((mode == Settings.ControllerChangeBindModeEnum.L3DPad && InputManager.ActiveDevice.LeftStickButton.IsPressed)
                         || mode == Settings.ControllerChangeBindModeEnum.DPad) {
@@ -449,7 +456,7 @@ namespace silksong_Aiming {
                     var angle = InputManager.ActiveDevice.LeftStick.Angle;
                     //AimingManager.AttackKeyActive = joystickDir
                     AimingManager.AttackKeyActive = Mathf.CeilToInt((angle + 45) % 360) / 90 + 1;
-                    Debug.Log("joystick angle: " + Mathf.CeilToInt((angle + 45) % 360) / 90 + 1);
+                    //Debug.Log("joystick angle: " + Mathf.CeilToInt((angle + 45) % 360) / 90 + 1);
                 }
             }
         }

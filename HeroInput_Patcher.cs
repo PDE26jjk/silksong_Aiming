@@ -74,12 +74,14 @@ namespace silksong_Aiming {
                     tool = ToolItemManager.GetBoundAttackTool(AttackToolBinding.Down, ToolEquippedReadSource.Active, out attackToolBinding);
                     break;
             }
-            //Debug.Log(tool.Type);
             willThrowToolInfo.SetValue(__instance, tool);
             canThrowMethod ??= AccessTools.Method(typeof(HeroController), "CanThrowTool", new Type[] {
                     typeof(ToolItem), typeof(AttackToolBinding), typeof(bool)
                 });
-            bool canThrowTool = (bool)canThrowMethod.Invoke(__instance, new object[] { tool, attackToolBinding, reportFailure });
+            bool canThrowTool = false;
+            if (tool) {
+                canThrowTool = (bool)canThrowMethod.Invoke(__instance, new object[] { tool, attackToolBinding, reportFailure });
+            }
             __result = tool && canThrowTool;
             //Debug.Log(__result);
             //Debug.Log(canThrowTool);
@@ -100,17 +102,20 @@ namespace silksong_Aiming {
             }
             return true;
         }
+
+        // Override Slash Dirction
         static bool downAttack = false;
         [HarmonyPrefix]
         [HarmonyPatch(typeof(HeroController), "DoAttack")]
         public static bool AttackDirection(HeroController __instance) {
-            if (!AimingManager.IsAiming) return true;
+            preventCancelAttack = false;
+            if (!AimingManager.OverrideSlashDirction()) return true;
             if (AimingManager.UseAttackKeyOverlay() && AimingManager.AttackKeyActive != 4) return true;
+            AimingManager.RefreshMousePosition();
+            if (AimingManager.DefaultJoystickDir) return true;
 
             HeroActions inputActions = Main.gm.inputHandler.inputActions;
-
             var facingRight = __instance.cState.facingRight;
-            AimingManager.RefreshMousePosition();
             var dir = AimingManager.GetDirectionToMouse(__instance.transform.position);
             var angle = AimingManager.GetAngleToMouse(__instance.transform.position);
             //Debug.Log("isSprinting: "+ __instance.cState.isSprinting);
@@ -138,18 +143,22 @@ namespace silksong_Aiming {
                 SetInputIsPressed(inputActions.Down, false);
             }
             __instance.GetComponent<Rigidbody2D>().linearVelocityX = 0;
+
             if (!__instance.cState.wallSliding) {
 
                 if (Mathf.Sign(dir.x * (facingRight ? 1 : -1)) < 0) {
                     //Debug.Log("aaaaaaaaaaaaaa AttackDirection FlipSprite");
                     //Debug.Log("cState.altAttack: " + __instance.cState.altAttack);
                     __instance.FlipSprite();
+                    preventCancelAttack = true;
                 }
             }
             //__instance.currentSlashDamager.
             //Debug.Log(__instance.fsm_brollyControl.ActiveStateName);
             //Debug.Log(__instance.umbrellaFSM.ActiveStateName);
-
+            if (__instance.cState.isSprinting) {
+                preventCancelAttack = false;
+            }
             return true;
         }
         static bool preventCancelAttack = false;
@@ -157,7 +166,7 @@ namespace silksong_Aiming {
         [HarmonyPostfix]
         [HarmonyPatch(typeof(HeroController), "DoAttack")]
         public static void AttackDirection2(HeroController __instance) {
-            if (!AimingManager.IsAiming) return;
+            if (!AimingManager.OverrideSlashDirction()) return;
             if (AimingManager.UseAttackKeyOverlay() && AimingManager.AttackKeyActive != 4) return;
             if (__instance.cState.wallSliding) { return; }
 
@@ -168,7 +177,6 @@ namespace silksong_Aiming {
             var Dir = AimingManager.GetDirectionToMouse(__instance.transform.position);
             //__instance.GetComponent<Rigidbody2D>().linearVelocityX = 0;
 
-            preventCancelAttack = false;
             // FIXME SpellCrest turn slash
             if (Mathf.Sign(Dir.x * (facingRight ? 1 : -1)) < 0 && !Gameplay.SpellCrest.IsEquipped) {
                 __instance.FlipSprite();
@@ -182,13 +190,14 @@ namespace silksong_Aiming {
             //Debug.Log(__instance.fsm_brollyControl.ActiveStateName);
             //Debug.Log(__instance.umbrellaFSM.ActiveStateName);
         }
-        [HarmonyPrefix]
-        [HarmonyPatch(typeof(NailSlashTravel), "Start")]
-        public static void PlaySlashStart(NailSlashTravel __instance) {
+        //[HarmonyPrefix]
+        //[HarmonyPatch(typeof(NailSlashTravel), "Start")]
+        //public static void PlaySlashStart(NailSlashTravel __instance) {
 
-            Vector2 pos = __instance.transform.position;
-            //DebugLineRenderer.DrawLine(pos + Vector2.up * 5, pos + Vector2.up * -5, Color.green, 2);
-        }
+        //    Vector2 pos = __instance.transform.position;
+        //    //Debug.Log("PlaySlashStart---");
+        //    //DebugLineRenderer.DrawLine(pos + Vector2.up * 5, pos + Vector2.up * -5, Color.green, 2);
+        //}
 
         //[HarmonyPrefix]
         //[HarmonyPatch(typeof(NailSlash), "PlaySlash")]
@@ -215,22 +224,31 @@ namespace silksong_Aiming {
         [HarmonyPrefix]
         [HarmonyPatch(typeof(NailSlash), "CancelAttack", new Type[] { })]
         public static bool CancelCancelAttack(NailSlash __instance) {
-            if (!AimingManager.IsAiming) return true;
+            if (!AimingManager.OverrideSlashDirction()) return true;
             if (AimingManager.UseAttackKeyOverlay() && AimingManager.AttackKeyActive != 4) return true;
             if (downAttack) { return true; }
-            //Debug.Log("WitchCrest"+Gameplay.WitchCrest.IsEquipped);
-            //Debug.Log("WarriorCrest"+Gameplay.WarriorCrest.IsEquipped);
-            //Debug.Log("WandererCrest"+Gameplay.WandererCrest.IsEquipped);
-            //Debug.Log("ToolmasterCrest"+Gameplay.ToolmasterCrest.IsEquipped);
-            //Debug.Log("ReaperCrest"+Gameplay.ReaperCrest.IsEquipped);
-            //Debug.Log("SpellCrest"+Gameplay.SpellCrest.IsEquipped);
+            //Debug.Log("CancelCancelAttack: -------");
+            //Debug.Log("attacking: " + Main.hero.cState.attacking);
+            //Debug.Log("nailCharging: " + Main.hero.cState.nailCharging);
+            //Debug.Log("dashing: " + Main.hero.cState.dashing);
+            //Debug.Log("airDashing: " + Main.hero.cState.airDashing);
+            //Debug.Log("isSprinting: "+ __instance.isNailImbued);
+
+            //Debug.Log("WitchCrest" + Gameplay.WitchCrest.IsEquipped);
+            //Debug.Log("WarriorCrest" + Gameplay.WarriorCrest.IsEquipped);
+            //Debug.Log("WandererCrest" + Gameplay.WandererCrest.IsEquipped);
+            //Debug.Log("ToolmasterCrest" + Gameplay.ToolmasterCrest.IsEquipped);
+            //Debug.Log("ReaperCrest" + Gameplay.ReaperCrest.IsEquipped);
+            //Debug.Log("SpellCrest" + Gameplay.SpellCrest.IsEquipped);
             if (Gameplay.SpellCrest.IsEquipped) return true;
+            //Debug.Log("preventCancelAttack: " + preventCancelAttack);
+            if (preventCancelAttack && Main.hero.cState.attacking) return false;
             //Debug.Log("CancelCancelAttack_____----");
             //if (preventCancelAttack) {
             //    preventCancelAttack = false;
             //    return false;
             //}
-            return false;
+            return true;
         }
         //        [HarmonyPrefix]
         //[HarmonyPatch(typeof(HeroShamanRuneEffect), "Refresh", new Type[] { })]

@@ -7,8 +7,6 @@ import sys
 
 def main():
     # 配置区域 - 根据你的环境修改这些路径
-    debug_dll = r"R:\git\game_plugin\silksong_Aiming\obj\Debug\silksong_Aiming.dll"
-    release_dll = r"R:\git\game_plugin\silksong_Aiming\obj\Release\silksong_Aiming.dll"
     target_directory = r"R:\SteamLibrary\steamapps\common\Hollow Knight Silksong\BepInEx\plugins"
     steam_game_id = "1030300"
 
@@ -16,18 +14,13 @@ def main():
     print("Hollow Knight Silksong 部署脚本")
     print("=" * 50)
 
-    # 解析命令行参数
-    build_type = "debug"  # 默认使用 debug 版本
-    if len(sys.argv) > 1:
-        arg = sys.argv[1].lower()
-        if arg in ["-d", "--debug"]:
-            build_type = "debug"
-        elif arg in ["-r", "--release"]:
-            build_type = "release"
-        else:
-            print(f"警告: 未知参数 '{arg}'，使用默认配置 (debug)")
-
-    print(f"\n使用 {build_type.upper()} 版本部署")
+    # 检查命令行参数
+    if len(sys.argv) < 2:
+        print("错误: 请提供源DLL路径作为参数")
+        return
+    
+    source_dll = sys.argv[1]
+    print(f"\n使用源DLL文件: {source_dll}")
 
     # 步骤1: 关闭正在运行的 Hollow Knight Silksong
     print("\n[步骤1] 检查游戏进程...")
@@ -49,9 +42,6 @@ def main():
     # 步骤2: 复制DLL文件
     print("\n[步骤2] 复制模组文件...")
     try:
-        # 根据构建类型选择源文件
-        source_dll = debug_dll if build_type == "debug" else release_dll
-        
         if not os.path.exists(source_dll):
             raise FileNotFoundError(f"源DLL文件不存在: {source_dll}")
 
